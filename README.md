@@ -52,7 +52,7 @@ The repository is also still connected to Netlify at [gainloop-app.netlify.app](
 
 1. Create a free account at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
 2. Go to **Workers & Pages → Create application → Pages → Connect to Git**. Sign in with GitHub and give Cloudflare access to only this repository.
-3. Pick the repository and press **Begin setup**. Set the production branch to `main` and the framework preset to **None**. Leave the build command and build output directory empty, because the site is the repository root.
+3. Pick the repository and press **Begin setup**. Set the production branch to `main` and the framework preset to **None**. Leave the build command empty. The build output directory (`public`) comes from `wrangler.toml`. Only the `public` folder is sent to browsers; `functions` and `server` (the training engine) run on Cloudflare only.
 4. Press **Save and Deploy**. From then on every push to `main` goes live.
 
 Cloudflare reads `_headers` for the cache rules and serves `404.html` for addresses that aren't part of the app. It also redirects `/index.html` to `/`, which `sw.js` allows for. The AI binding comes from `wrangler.toml`, so nothing needs setting up in the dashboard.
@@ -70,7 +70,7 @@ To update it later, drag the changed folder onto the drop zone on your project's
 ### Better once you're editing: GitHub and Netlify
 
 1. Put the contents of this folder in a GitHub repository (create the repo, open it in Codespaces, copy the files in, commit and push).
-2. In Netlify: **Add new project → Import an existing project → GitHub**, pick the repository. Leave the build command empty and set the publish directory to the folder that holds `index.html` (`.` if it's the repo root).
+2. In Netlify: **Add new project → Import an existing project → GitHub**, pick the repository. Leave the build command empty and set the publish directory to the folder that holds `index.html` (`public`).
 3. From then on, every `git push` goes live in about a minute.
 
 ### Alternative: GitHub Pages
@@ -103,20 +103,22 @@ On iPhone the home-screen app keeps its own data, separate from Safari. Set up i
 
 ### Run it locally (Codespaces or any computer)
 
-ES modules don't load from `file://`, so serve the folder:
+ES modules don't load from `file://`, so serve the site folder:
 
 ```bash
-cd gainloop
+cd gainloop/public
 python3 -m http.server 8080
 ```
+
+That shows the app, but the weekly loads come from the training engine, which only runs on Cloudflare. To run it too, use `npx wrangler pages dev public` from the repository folder. Without it the app still opens and says it will work out the week's plan when you're online.
 
 In Codespaces, open the forwarded port 8080. Edit a file, save, refresh.
 
 ### What's where
 
-| File | What it does |
+| File (under `public/` unless it starts with `functions/` or `server/`) | What it does |
 |---|---|
-| `index.html` | Page shell. Loads the CSS and `js/app.js`. |
+| `public/index.html` | Page shell. Loads the CSS and `js/app.js`. |
 | `css/app.css` | All styling. Colours are tokens at the top, with light and dark versions. |
 | `js/app.js` | Every screen, button and form. |
 | `js/calc.js` | The maths: body fat, frame targets, calories and the check-in rules. |
@@ -125,13 +127,16 @@ In Codespaces, open the forwarded port 8080. Edit a file, save, refresh.
 | `js/pantry.js` | "Cook with what you have": meal ideas from the foods you tick. |
 | `js/health.js` | Health conditions: what each one changes and its safety notes. |
 | `js/track.js` | The food log and back-on-track plans: daily targets, safe limits, extra cardio. |
-| `js/week.js` | The week's load: every fourth week is a lighter one, how many reps to leave in the tank, and how the week reads. |
+| `js/remote.js` | Talks to the training engine on the server: builds what it sends (dates, exercise ids, weights, reps), keeps its last answer for offline use. |
 | `js/parq.js` | The PAR-Q+ (2025) questions, used unchanged, which question comes next, and the result. No screens in it. |
-| `js/strength.js` | The 1RM formula, the seven test lifts, and the starting weight for every exercise from them. |
-| `js/load.js` | Weekly load (weight × reps × sets) for legs, push and pull: closes each finished week, and plans next week within 5% of it, shared out as a weight and reps for each exercise. |
+| `js/lifts.js` | The seven test lifts and their safety tips. The starting-weight maths is on the server. |
+| `js/groups.js` | The three load groups (legs, push, pull) and which exercises count towards each. |
+| `functions/api/engine.js` | The training engine's web address. Checks where a request comes from and hands it to `server/`. |
+| `server/engine.js`, `input.js` | Runs the engine and checks every number it is sent. Never sent to browsers. |
+| `server/load.js`, `week.js`, `strength.js`, `advice.js` | The maths: weekly load within 5%, the lighter-week cycle, 1RM and starting weights, and the weight and reps to aim for on each exercise. Never sent to browsers. |
 | `js/ai.js` | Talks to the AI helper and checks its answers: totals, food rules, foods you didn't list. |
 | `functions/api/ai.js` | The AI helper on Cloudflare: meal ideas, food estimates and coach notes from Workers AI. |
-| `wrangler.toml` | Cloudflare settings: the site folder and the Workers AI binding. |
+| `wrangler.toml` | Cloudflare settings: the site folder (`public`) and the Workers AI binding. |
 | `js/search.js` | Exercise search that understands gym names like "RDL" or "pull ups". |
 | `js/engine.js` | Joins it up: setup, check-ins and the example data. |
 | `js/store.js` | Saving, backups and the example profile. |
@@ -157,9 +162,9 @@ In Codespaces, open the forwarded port 8080. Edit a file, save, refresh.
 - **Add cardio:** copy a cardio entry at the end of `EXERCISES` (`m: 'cardio'`, `load: 'min'`, `rr` in minutes, `met` for easy, moderate and hard from the Compendium), then give it a guide and pictures like any exercise.
 - **Add an exercise:** copy an entry in `EXERCISES` in `js/data/exercises.js`. `m` is the muscle, `k` is `c` (compound) or `i` (isolation), `eq` lists the equipment it suits, `rr` is the rep range and `step` the weight jump in kg. Add `auto: false` if the planner should only use it for people who already do it, or `easier: true` if it is an easier version of the exercise in `next`. Then give it a guide in `js/data/guides.js` and pictures in `js/data/pictures.js` (copy two pictures into `img/ex/` named `<name>-1.webp` and `<name>-2.webp`, and a small one into `img/ex/t/<name>.webp`). Without pictures it still works, it just shows the steps.
 - **Change a health rule:** `healthRules()` in `js/health.js` decides what each condition changes, and `STRESS` lists the exercises left out for each sore joint.
-- **Change the weekly cycle:** `CYCLE_WEEKS` and `weekSettings()` in `js/week.js` say which weeks are lighter and how many reps to leave in the tank, and `loadDelta()` in `js/load.js` says how far the load moves (never more than `MAX_CHANGE`, 5%).
+- **Change the weekly cycle:** `CYCLE_WEEKS` and `weekSettings()` in `server/week.js` say which weeks are lighter and how many reps to leave in the tank, and `loadDelta()` in `server/load.js` says how far the load moves (never more than `MAX_CHANGE`, 5%).
 - **Change the exercise count:** `MAX_EXERCISES` and `MAX_SETS` at the top of `js/plan.js`. Every session is filled to exactly `MAX_EXERCISES` (step 6b of `buildProgram()`). If you change how plans are built, bump `PROGRAM_VERSION` so saved plans are rebuilt once.
-- **Change the load groups or the 5% limit:** `LOAD_GROUPS`, `GROUP_OF` and `MAX_CHANGE` in `js/load.js`.
+- **Change the load groups or the 5% limit:** `LOAD_GROUPS` and `GROUP_OF` in `js/groups.js`, and `MAX_CHANGE` in `server/load.js`.
 - **Change the calorie rules:** `calorieDecision()` in `js/calc.js`.
 - **Change colours or fonts:** the tokens at the top of `css/app.css`.
 
@@ -192,7 +197,7 @@ The plan is to keep one codebase and grow it in phases.
 - **Training:** weekly sets by experience, fitted to your days and session length, with exactly 6 exercises a session plus a separate 10 minute cardio finisher, and at most 5 sets an exercise; double progression.
 - **Weekly cycle:** load rises 2.5% in most weeks and drops 5% every fourth week (Bell and colleagues' 2023 deloading consensus: less load, further from the limit, familiar lifts kept). Leaning out is the same, as the rises are already 2.5%. Every set ends with 2 to 3 good reps still in the tank (3 to 4 in a lighter week), never to failure.
 - **Health questionnaire:** the PAR-Q+ is © 2025 PAR-Q+ Collaboration (www.eparmedx.com). Its licence says to use the entire questionnaire with no changes, so keep the wording in `js/parq.js` as it is and keep the credit on screen.
-- **Starting strength:** 1RM = weight ÷ (1.0278 − 0.0278 × reps), only for 1 to 10 reps, rounded to the nearest 2.5 kg. `MODEL` in `js/strength.js` says how strong each exercise is compared with its lift; untested lifts are estimated from body weight, experience and sex, scaled by your tested lifts and kept 10% low.
+- **Starting strength:** 1RM = weight ÷ (1.0278 − 0.0278 × reps), only for 1 to 10 reps, rounded to the nearest 2.5 kg. `MODEL` in `server/strength.js` says how strong each exercise is compared with its lift; untested lifts are estimated from body weight, experience and sex, scaled by your tested lifts and kept 10% low.
 - **Weekly load:** weight × reps × sets for legs (with abs), push and pull, added up at the end of each week from what you log. Bodyweight exercises count 65% of body weight (100% for pull-ups, chin-ups and dips). The next week stays within 5% of it, with the reps changing first and the weight when the reps can't.
 - **Health conditions:** cautious general guidance. With diabetes, carbs are capped at about 45% of calories and meals with added sugar are left out. With kidney disease, protein is set to 0.8 g per kg, as the KDIGO 2024 guideline suggests for stage 3 to 5 chronic kidney disease without dialysis. With high blood pressure or a heart condition, sets stay at 8 or 10 reps and up, finishing each set with reps still in the tank, with no breath-holding.
 

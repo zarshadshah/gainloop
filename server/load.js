@@ -2,27 +2,17 @@
 // It is worked out at the end of every week from what you logged. The next week's load is then planned
 // to be within 5% of it, up when you're progressing and down when you're deloading, and shared out over
 // your exercises as a weight, reps and sets for each. No DOM here.
-import { exerciseById, isCardio } from './data/exercises.js';
-import { currentWeight } from './calc.js';
-import { addDays, mondayOf, round, sum } from './util.js';
+// Runs only on the server (functions/api/engine.js): it is never part of the app that people download.
+import { exerciseById } from '../public/js/data/exercises.js';
+import { currentWeight } from '../public/js/calc.js';
+import { LOAD_GROUPS, countsInLoad, groupOf } from '../public/js/groups.js';
+import { addDays, mondayOf, round, sum } from '../public/js/util.js';
 
 export const MAX_CHANGE = 0.05; // a week's load never moves more than this from the week before
-
-export const LOAD_GROUPS = [
-  { id: 'legs', name: 'Legs', what: 'quads, hamstrings, glutes, calves and abs' },
-  { id: 'push', name: 'Push', what: 'chest, shoulders and triceps' },
-  { id: 'pull', name: 'Pull', what: 'back, biceps and forearms' },
-];
-const GROUP_OF = { quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs', abs: 'legs', chest: 'push', shoulders: 'push', triceps: 'push', back: 'pull', biceps: 'pull', forearms: 'pull' };
-export const groupName = (id) => LOAD_GROUPS.find((g) => g.id === id)?.name || id;
 
 // Bodyweight exercises count as a share of your body weight: a pull-up moves all of it, a push-up about two thirds
 const FULL_BW = new Set(['pull-up', 'chin-up', 'dips']);
 const bwShare = (ex) => (FULL_BW.has(ex.id) ? 1 : 0.65);
-
-// Cardio and timed holds have no weight × reps, so they aren't part of the load
-export const countsInLoad = (ex) => !!ex && !isCardio(ex) && (ex.load === 'kg' || ex.load === 'bw') && !!GROUP_OF[ex.m];
-export const groupOf = (ex) => (countsInLoad(ex) ? GROUP_OF[ex.m] : null);
 
 export const bodyKg = (state, d) => currentWeight(state.weights || [], d) || state.profile?.weightKg || 70;
 

@@ -6,7 +6,7 @@ import { healthRules, normHealth } from './health.js';
 import { filterMeals, planWeek, rescaleDay } from './meals.js';
 import { SITE_REASON, buildProgram } from './plan.js';
 import { addDays, clamp, fmtInt, mondayOf, rng, round } from './util.js';
-import { countsInLoad } from './load.js';
+import { countsInLoad } from './groups.js';
 import { demoState } from './store.js';
 import { dayTargets } from './track.js';
 

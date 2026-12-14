@@ -1,7 +1,7 @@
 // Gainloop service worker.
 // Network first: when you're online you always get the latest files you deployed,
 // and a copy is kept so the app still opens offline.
-const CACHE = 'gainloop-v14';
+const CACHE = 'gainloop-v15';
 
 // The page itself is kept as './' only: some hosts (Cloudflare Pages) send /index.html on to /
 const SHELL = [
@@ -23,10 +23,10 @@ const SHELL = [
   './js/pantry.js',
   './js/track.js',
   './js/ai.js',
-  './js/week.js',
-  './js/load.js',
+  './js/groups.js',
+  './js/remote.js',
+  './js/lifts.js',
   './js/parq.js',
-  './js/strength.js',
   './js/data/exercises.js',
   './js/data/foods.js',
   './js/data/guides.js',

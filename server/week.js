@@ -4,15 +4,15 @@
 //
 // Planned lighter weeks follow the Delphi consensus of Bell and colleagues (2023): less load, further from
 // the limit, familiar lifts kept. Nothing here asks how you feel, and nothing is scored.
-import { isCardio, exerciseById } from './data/exercises.js';
+import { isCardio, exerciseById } from '../public/js/data/exercises.js';
 import { MAX_CHANGE, loadDelta, weekStart } from './load.js';
-import { daysBetween, round } from './util.js';
+import { daysBetween, round } from '../public/js/util.js';
 
 export const CYCLE_WEEKS = 4; // every 4th week of training is a lighter one
 
 // Which week of training this is, counting from the first week you logged a set (1 when you haven't yet)
 export function weekNumber(state, t) {
-  let first = null;
+  let first = state.firstLog || null; // the app sends the date of the very first set, since it only sends recent ones
   for (const log of Object.values(state.exLog || {})) for (const h of log || []) if (h.reps?.length && (!first || h.d < first)) first = h.d;
   if (!first || first > t) return 1;
   return Math.floor(daysBetween(weekStart(first), weekStart(t)) / 7) + 1;

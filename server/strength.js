@@ -3,10 +3,12 @@
 //     1RM = weight / (1.0278 - 0.0278 × reps), rounded to the nearest 2.5 kg
 // The seven 1RMs set your starting weight for each of those lifts, and, through how strong each exercise
 // usually is compared with them, a starting weight for every other exercise. No DOM here.
-import { EXERCISES, exerciseById, isCardio } from './data/exercises.js';
-import { clamp, round, roundTo } from './util.js';
+// Runs only on the server (functions/api/engine.js): it is never part of the app that people download.
+import { exerciseById, isCardio } from '../public/js/data/exercises.js';
+import { clamp, round, roundTo } from '../public/js/util.js';
+import { testLifts } from '../public/js/lifts.js';
 
-export const MAX_TEST_REPS = 10; // the formula is only reliable up to about 10 reps
+import { MAX_TEST_REPS } from '../public/js/lifts.js';
 
 // The 1RM from a set of reps. Null if the numbers can't be right.
 export function oneRepMax(weight, reps) {
@@ -37,38 +39,6 @@ const MODEL = {
   'hip-thrust': ['squat', 1.1], 'db-hip-thrust': ['squat', 0.45], 'cable-kickback': ['squat', 0.15], 'hip-abduction': ['squat', 0.45], 'kb-swing': ['squat', 0.25], 'cable-crunch': ['squat', 0.45],
   deadlift: ['deadlift', 1], 'stiff-leg-dl': ['deadlift', 0.65], 'sumo-dl': ['deadlift', 1], rdl: ['deadlift', 0.75], 'db-rdl': ['deadlift', 0.33], 'leg-curl': ['deadlift', 0.35], 'sl-rdl': ['deadlift', 0.15],
   'standing-calf': ['calf', 1], 'seated-calf': ['calf', 0.45], 'step-calf': ['calf', 0.3],
-};
-
-// The seven test lifts, by where you train. Bodyweight-only plans have no weights to test.
-export const TEST_LIFTS = {
-  gym: [
-    { id: 'bench', role: 'bench', name: 'Bench press' },
-    { id: 'deadlift', role: 'deadlift', name: 'Deadlift' },
-    { id: 'squat', role: 'squat', name: 'Squat' },
-    { id: 'lat-pulldown', role: 'pulldown', name: 'Lat pulldown' },
-    { id: 'cable-row', role: 'row', name: 'Seated row' },
-    { id: 'ohp', role: 'press', name: 'Shoulder press' },
-    { id: 'standing-calf', role: 'calf', name: 'Calf raise' },
-  ],
-  // the dumbbell version of each, for training at home (weights are for one dumbbell)
-  home: [
-    { id: 'db-bench', role: 'bench', name: 'Dumbbell bench press', each: true },
-    { id: 'db-rdl', role: 'deadlift', name: 'Dumbbell Romanian deadlift', each: true },
-    { id: 'goblet-squat', role: 'squat', name: 'Goblet squat' },
-    { id: 'one-arm-row', role: 'pulldown', name: 'One-arm dumbbell row', each: true },
-    { id: 'cs-row', role: 'row', name: 'Chest-supported dumbbell row', each: true },
-    { id: 'db-press', role: 'press', name: 'Dumbbell shoulder press', each: true },
-    { id: 'step-calf', role: 'calf', name: 'Dumbbell calf raise', each: true },
-  ],
-};
-export const testLifts = (equipment) => TEST_LIFTS[equipment] || [];
-
-// Safety notes shown with the test
-export const TEST_TIPS = {
-  deadlift: 'Keep your back flat and stop if your form slips.',
-  squat: 'Use a rack with safety bars, or a machine, and a spotter if you can.',
-  bench: 'Use a spotter or safety bars, and never test alone with a loaded bar.',
-  ohp: 'Brace your stomach and glutes and stop if your lower back arches.',
 };
 
 // ---------- Estimates for lifts you haven't tested ----------
@@ -139,6 +109,7 @@ export function makeBaseline(tested, profile, kg, d) {
     const t = tested?.[l.id];
     lifts[l.id] = {
       role: l.role,
+      start: startWeight(exerciseById(l.id), roles),
       tested: !!oneRM[l.id],
       ...(oneRM[l.id] ? { weight: t.weight, reps: t.reps } : {}),
       oneRM: oneRM[l.id] ?? roundTo(roles[l.role] * MODEL[l.id][1], 2.5),
@@ -153,14 +124,3 @@ export function startFor(baseline, exId) {
   const ex = exerciseById(exId);
   return startWeight(ex, baseline.roles);
 }
-
-// A table of the seven lifts for the summary screen
-export function summary(baseline) {
-  return testLifts(baseline.equipment).map((l) => {
-    const ex = exerciseById(l.id);
-    return { ...l, ...baseline.lifts[l.id], start: startFor(baseline, l.id), rr: ex.rr };
-  });
-}
-
-export const hasEstimates = (baseline) => Object.values(baseline?.lifts || {}).some((l) => !l.tested);
-export const allExerciseIds = () => EXERCISES.filter((e) => e.load === 'kg').map((e) => e.id);

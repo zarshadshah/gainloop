@@ -25,6 +25,7 @@ export const blankState = () => ({
   loads: [],
   parq: null,
   baseline: null,
+  engine: null,
   sessionsDone: [],
   drafts: {},
   mealWeek: null,
@@ -75,6 +76,7 @@ export function migrate(s) {
   const out = { ...base, ...s };
   out.units = { ...base.units, ...(s.units || {}) };
   for (const k of ['weights', 'measures', 'pins', 'sessionsDone', 'customMeals', 'changes', 'checkins', 'myExercises', 'customExercises', 'adjust', 'loads']) if (!Array.isArray(out[k])) out[k] = [];
+  if (!out.engine || typeof out.engine !== 'object' || !out.engine.res) out.engine = null;
   // the weekly wellness check was removed: its answers and notes are dropped
   delete out.wellness;
   out.changes = out.changes.filter((c) => c && c.kind !== 'wellness');
@@ -115,7 +117,8 @@ export function clearSaved() {
 }
 
 export function exportText(state) {
-  return JSON.stringify({ app: 'gainloop', version: APP_VERSION, exportedAt: new Date().toISOString(), state }, null, 1);
+  const { engine, ...rest } = state; // the engine's last answer is worked out again on restore
+  return JSON.stringify({ app: 'gainloop', version: APP_VERSION, exportedAt: new Date().toISOString(), state: rest }, null, 1);
 }
 
 // Ids, dates and exercise names end up inside page markup, so a backup that someone edited by hand

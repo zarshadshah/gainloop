@@ -10,15 +10,15 @@ import { PICTURE_CREDIT, PICTURE_CREDIT_URL, frameSrcs, pictureFor, thumbSrc } f
 import { CONDITIONS, DIABETES, PAIN, STRESS, blankHealth, hasHealth, healthSummary, normHealth, repRange } from './health.js';
 import { namesMatch, searchExercises } from './search.js';
 import { matchRecipes, mealIdeas, pickableIngredients } from './pantry.js';
-import { CARDIO_FINISH, CARDIO_MIN as CARDIO_FINISH_MIN, MAX_EXERCISES, MAX_SETS, PROGRAM_VERSION, advice, cardioAdvice, nextSessionId, repText, restText, swapChoices, whySets } from './plan.js';
+import { CARDIO_FINISH, CARDIO_MIN as CARDIO_FINISH_MIN, MAX_EXERCISES, MAX_SETS, PROGRAM_VERSION, cardioAdvice, nextSessionId, repText, restText, swapChoices, whySets } from './plan.js';
 import { applySwap, dayTotals, mealLines, mealMacros, needsHalalNote, pantryLine, rescaleDay, shoppingList, swapOptions } from './meals.js';
 import { afterBodyChange, afterProfileChange, allowedMeals, analyseCheckin, applyCheckin, dietOf, ensureCurrentWeek, mealsById, refreshMeals, refreshProgram, rescaleMeals, rulesOf, seedDemo, startState, targetsFor, weekDate } from './engine.js';
 import { LOOKBACK, SLOT_SHARE, addLogItem, adjustmentProgress, applyCatchUp, cardioOffer, cardioToDo, catchUpOptions, dayTargets, diffOf, leaveGap, logFor, loggedMeal, markCardio, pendingGap, pruneLog, removeLogItem, stopAdjustment } from './track.js';
 import { AIError, aiMeal, aiRules, callAI, estimateTotal, slotTargets } from './ai.js';
-import { CYCLE_WEEKS, adjustWeek, weekSettings, weekSummary } from './week.js';
+import { LOAD_GROUPS, groupOf } from './groups.js';
+import { baselinePayload, callEngine, fingerprint, pendingBaseline, showWeights, weekPayload } from './remote.js';
 import * as PQ from './parq.js';
-import * as ST from './strength.js';
-import { LOAD_GROUPS, MAX_CHANGE, closeWeeks, groupOf, planWeek, rxText, weekSoFar } from './load.js';
+import * as ST from './lifts.js';
 import { APP_VERSION, blankState, clearSaved, exportText, isStorageOK, loadState, parseBackup, saveState } from './store.js';
 import { drawWeightChart, tapeHTML } from './charts.js';
 
@@ -423,7 +423,7 @@ function finishSetup() {
   S.myExercises = [...(d.myEx || [])];
   setCustomExercises(S.customExercises);
   S.weights = [{ d: t, kg: round(d.kg, 2) }];
-  S.baseline = ui.setup.base && ST.testLifts(d.equipment).length ? ST.makeBaseline(ui.setup.base.tested, S.profile, d.kg, t) : null;
+  S.baseline = ui.setup.base && ST.testLifts(d.equipment).length ? pendingBaseline(ui.setup.base.tested, S.profile, d.kg, t) : null;
   startState(S, t);
   const extra = [];
   if (S.parq) extra.push({ area: 'health', text: `PAR-Q+ completed: ${{ clear: 'cleared for physical activity', ready: 'ready to become more physically active', seek: 'further advice recommended before you start' }[S.parq.level]}`, why: 'Valid for 12 months. You can answer it again from the You tab.' });
@@ -696,7 +696,7 @@ function todayView() {
         ${doneToday.length ? `<p class="done-line">${I.check} Done today: ${esc(doneToday.join(', '))}</p>` : ''}
         <p class="big-name">${esc(next.name)}</p>
         <p class="muted">${nextWeek.slots.slice(0, 4).map((sl) => esc(exerciseById(sl.ex)?.name || '')).join(', ')}${nextWeek.slots.length > 4 ? ` and ${nextWeek.slots.length - 4} more` : ''}</p>
-        <p class="week-line">${esc(weekShort(wk.w))}.</p>
+        ${wk.w.pending ? '' : `<p class="week-line">${esc(weekShort(wk.w))}.</p>`}
         ${r.train.length ? `<p class="card-note">${esc(r.train[0])}</p>` : ''}
         <a class="btn ${doneToday.length || status.due ? '' : 'btn-primary'}" href="#session-${next.id}">Start ${esc(next.name)}</a>
       </section>`
@@ -918,21 +918,23 @@ function trainView() {
   const trainHealth = healthFor('train');
 
   const wk = weekNow();
-  const sofar = weekSoFar(S, today());
+  const sofar = wk.sofar;
   const pastLoads = [...(S.loads || [])].reverse().slice(0, 6);
   const loadRows = LOAD_GROUPS.map((g) => {
     const info = wk.plan.groups[g.id];
-    const detail = info.base === null
+    const detail = info.pending
+      ? 'Worked out when you’re online.'
+      : info.base === null
       ? 'Your first full week of training sets the starting load.'
       : `Last week ${fLoad(info.base)}. This week ${fLoad(info.planned)} (${pctSigned(info.pct)}).`;
     return `<li class="row load-row"><span class="row-main"><span class="row-title">${g.name}</span><span class="fine">${esc(detail)}</span></span><span class="load-so-far"><strong>${fLoad(sofar[g.id])}</strong><span class="fine">so far</span></span></li>`;
   }).join('');
   const weekBox = `<section class="section week-box${wk.w.deload ? ' week-lighter' : ''}">
         <div class="section-head"><h2 class="h2">This week</h2></div>
-        <p><strong>${esc(weekShort(wk.w))}</strong></p>
-        <ul class="notes">${weekSummary(wk.w, p).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${wk.w.pending ? '<p>Your weekly plan is worked out when you’re online.</p>' : `<p><strong>${esc(weekShort(wk.w))}</strong></p>`}
+        <ul class="notes">${wk.w.summary.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         <h3 class="h3">Weekly load</h3>
-        <p class="fine">Weight × reps × sets, added up for legs (with abs), push and pull. Worked out at the end of each week, and each week stays within ${round(MAX_CHANGE * 100)}% of the one before.</p>
+        <p class="fine">Weight × reps × sets, added up for legs (with abs), push and pull. Worked out at the end of each week, and each week stays within ${round(wk.w.maxChange * 100)}% of the one before.</p>
         <ul class="list">${loadRows}</ul>
         ${pastLoads.length ? `<details class="note"><summary>Past weeks</summary><div class="load-table" role="table" aria-label="Load for each past week">
           <div class="load-head" role="row"><span role="columnheader">Week of</span>${LOAD_GROUPS.map((g) => `<span role="columnheader">${g.name}</span>`).join('')}</div>
@@ -993,8 +995,8 @@ function trainView() {
     </section>
     <section class="section">
       <h2 class="h2">How progress works</h2>
-      <p>Each exercise has a rep range. Your load for the week is last week’s, up a little most weeks and down a little every ${CYCLE_WEEKS}th week, never by more than ${round(MAX_CHANGE * 100)}%. It comes first from one or two more reps on your exercises, and once you reach the top of the range, from a heavier weight and fewer reps. Finish each set with ${wk.w.stop} good reps still in the tank.</p>
-      <p class="muted">Every ${CYCLE_WEEKS}th week is a lighter one: the load comes down so your body can catch up, and the weeks after feel stronger.</p>
+      <p>Each exercise has a rep range. Your load for the week is last week’s, up a little most weeks and down a little every ${wk.w.cycleWeeks}th week, never by more than ${round(wk.w.maxChange * 100)}%. It comes first from one or two more reps on your exercises, and once you reach the top of the range, from a heavier weight and fewer reps. Finish each set with ${wk.w.stop} good reps still in the tank.</p>
+      <p class="muted">Every ${wk.w.cycleWeeks}th week is a lighter one: the load comes down so your body can catch up, and the weeks after feel stronger.</p>
     </section>`;
 }
 
@@ -1010,7 +1012,7 @@ function sessionView(sid) {
   const ws = weekSession(s, wk);
   return `${backLink('#train', 'Train')}
     <header class="screen-head"><div><h1 class="title">${esc(s.name)}</h1><p class="muted">${plural(ws.slots.filter((x) => !x.cardio).length, 'exercise')} and ${CARDIO_FINISH_MIN} min cardio, about ${ws.minutes} min</p></div></header>
-    <p class="note week-note-top">${esc(weekShort(w))}. Finish each set with ${esc(w.stop)} good reps still in the tank.</p>
+    <p class="note week-note-top">${w.pending ? '' : `${esc(weekShort(w))}. `}Finish each set with ${esc(w.stop)} good reps still in the tank.</p>
     <ul class="notes week-loads">${[...new Set(ws.slots.map((sl) => groupOf(exerciseById(sl.ex))).filter(Boolean))].map((g) => `<li>${esc(loadLine(wk.plan.groups[g]))}</li>`).join('')}</ul>
     ${r.train.length ? `<details class="note session-notes"${S.sessionsDone.length ? '' : ' open'}><summary>Safety notes for your health</summary><ul class="notes">${r.train.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
     ${ws.slots.map((sl, i) => {
@@ -1020,10 +1022,12 @@ function sessionView(sid) {
       const hist = (S.exLog[ex.id] || []).filter((h) => h.d < t);
       const last = hist[hist.length - 1];
       const rr = repRange(ex, r);
-      const rx = wk.plan.rx.get(`${sid}:${i}`);
-      const adv = rx
-        ? { kg: rx.kg, text: rxText(rx, fLift) }
-        : advice(ex, hist, fLift, rr, w.stop, { load: w.mode === 'progress' ? 'progress' : 'hold', start: ex.load === 'kg' ? ST.startFor(S.baseline, ex.id) : null });
+      const got = wk.adv[`${sid}:${i}`];
+      const rx = got?.rx;
+      // until the engine has answered: repeat last time
+      const adv = got
+        ? { ...got, text: showWeights(got.text, fLift) }
+        : { kg: ex.load === 'kg' && last?.kg ? last.kg : null, text: last ? 'Repeat what you did last time. Your plan updates when you’re online.' : '' };
       const dr = draft[ex.id] || {};
       const weight = dr.kg ?? (adv.kg !== null && adv.kg !== undefined ? liftInputValue(adv.kg, U().lift) : last && ex.load === 'kg' ? liftInputValue(last.kg, U().lift) : '');
       const repsLabel = ex.load === 's' ? 'Seconds' : 'Reps';
@@ -1039,12 +1043,12 @@ function sessionView(sid) {
         <button class="ex-guide" data-act="guide" data-ex="${ex.id}">${thumb(ex.id)}<span class="ex-guide-text"><span>How to do it</span><span class="fine">${GUIDES[ex.id] ? esc(kitText(ex.id)) : 'Steps and a video link'}</span></span></button>
         ${sore.length ? `<p class="warn">${I.alert} ${sl.mine ? 'This one stays because you already do it.' : Object.values(S.swaps).includes(ex.id) ? 'You swapped this one in.' : 'Nothing else fits your equipment here.'} Go lighter if your ${esc(andList(sore))} ${hurtVerb(sore)}, or swap it.</p>` : ''}
         ${adv.text ? `<p class="advice">${esc(adv.text)}</p>` : ''}
-        ${rx ? `<p class="fine">Load ${fLoad(rx.load)}, last ${rx.last.recent ? 'week' : 'time'} ${fLoad(rx.last.load)}</p>` : ''}
+        ${rx ? `<p class="fine">Load ${fLoad(rx.load)}, last ${rx.recent ? 'week' : 'time'} ${fLoad(rx.last)}</p>` : ''}
         ${last ? `<p class="fine">Last time, ${fmtDate(last.d, 'day')}: ${ex.load === 'kg' ? `${last.kg ? fLift(last.kg) : 'bodyweight'} × ` : ''}${last.reps.join(', ')}${ex.load === 's' ? ' s' : ''}</p>` : ''}
         <div class="log">
           ${ex.load === 'kg' ? `<div class="log-weight"><label for="w-${i}">Weight</label>${numBox(`w-${i}`, weight, liftUnit(), { small: true, live: 'set', data: ` data-sid="${sid}" data-ex="${ex.id}" data-field="kg"` })}</div>` : ''}
           <div class="log-reps"><span class="log-label" id="rl-${i}">${repsLabel}</span>
-            <div class="rep-boxes" role="group" aria-labelledby="rl-${i}">${Array.from({ length: sl.sets }, (_, k) => `<input class="rep" inputmode="numeric" aria-label="Set ${k + 1} ${repsLabel.toLowerCase()}" placeholder="${rx?.reps[k] ?? ''}" value="${esc(dr.reps?.[k] ?? '')}" data-live="set" data-sid="${sid}" data-ex="${ex.id}" data-field="rep" data-k="${k}">`).join('')}</div>
+            <div class="rep-boxes" role="group" aria-labelledby="rl-${i}">${Array.from({ length: sl.sets }, (_, k) => `<input class="rep" inputmode="numeric" aria-label="Set ${k + 1} ${repsLabel.toLowerCase()}" placeholder="${rx?.reps?.[k] ?? ''}" value="${esc(dr.reps?.[k] ?? '')}" data-live="set" data-sid="${sid}" data-ex="${ex.id}" data-field="rep" data-k="${k}">`).join('')}</div>
           </div>
         </div>
         ${adv.nextEx ? `<button class="btn btn-small" data-act="swap-to" data-from="${ex.id}" data-to="${adv.nextEx}">Switch to ${esc(lcFirst(exerciseById(adv.nextEx).name))}</button>` : ''}
@@ -1629,28 +1633,74 @@ function checkinView() {
     </div>`;
 }
 
+// ----- The training engine -----
+// The weights and reps for the week, and the starting weights from your test lifts, are worked out on the server.
+// Whenever what it was sent changes (a session logged, a swap, a new week) the app asks again and keeps the answer.
+let engineBusy = null;
+let engineFailedAt = 0;
+function ensureEngine() {
+  if (!S.profile || !S.program?.sessions?.length || PREVIEW) return;
+  if (S.baseline?.pending) { runEngine('baseline', baselinePayload(S.baseline), 'baseline'); return; }
+  const key = fingerprint(JSON.stringify(weekPayload(S, today(), rules())));
+  if (S.engine?.key === key) return;
+  runEngine('week', null, key);
+}
+async function runEngine(kind, payload, key) {
+  if (engineBusy || Date.now() - engineFailedAt < 30000) return;
+  engineBusy = key;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const t = today();
+    const sent = kind === 'week' ? weekPayload(S, t, rules()) : payload;
+    const res = await callEngine(sent, ctrl.signal);
+    if (kind === 'baseline') {
+      if (!S.baseline?.pending || S.baseline.d !== sent.d || !res.baseline?.roles) throw new Error('baseline');
+      S.baseline = res.baseline;
+    } else {
+      if (!res.w || !res.groups || !res.adv) throw new Error('week');
+      if (res.loadsChanged && Array.isArray(res.loads)) S.loads = res.loads;
+      // the answer fits what was sent, with the weeks it has just closed
+      S.engine = { key: fingerprint(JSON.stringify(weekPayload(S, t, rules()))), res: { w: res.w, groups: res.groups, adv: res.adv, starts: res.starts, sofar: res.sofar } };
+    }
+    engineFailedAt = 0;
+    save();
+    weekCache = null;
+    engineBusy = null;
+    // show the new numbers unless someone is in the middle of typing
+    if (!document.activeElement?.matches?.('input, select, textarea')) render();
+  } catch {
+    engineFailedAt = Date.now();
+  } finally {
+    clearTimeout(timer);
+    engineBusy = null;
+  }
+}
+
 // ----- The week's load -----
 
-// This week's settings (every fourth week is a lighter one), the sessions as they run this week, and the
-// load plan for legs, push and pull. Worked out once per screen.
+// This week's settings (every fourth week is a lighter one), what to aim for on each exercise and the load plan
+// for legs, push and pull. The training engine on the server works them out (see ensureEngine); this reads its
+// last answer, which is kept so the app works offline. Until there is one, it says to repeat last time.
 let weekCache = null;
+const PENDING_WEEK = { pending: true, mode: 'progress', delta: 0.025, deload: false, cardioEasy: false, stop: '2 or 3', summary: [], maxChange: 0.05, cycleWeeks: 4 };
 function weekNow(d = today()) {
-  if (weekCache && weekCache.d === d) return weekCache;
-  const w = weekSettings(S, d, S.profile, rules());
-  const adj = adjustWeek(S.program, w);
-  const sessions = S.program.sessions.map((x) => adj.get(x.id));
-  const plan = planWeek(S, sessions, { settings: w, rangeOf: (ex) => repRange(ex, rules()), t: d });
-  weekCache = { d, w, adj, plan };
+  const res = S.engine?.res || null;
+  if (weekCache && weekCache.d === d && weekCache.res === res) return weekCache;
+  const w = res ? res.w : PENDING_WEEK;
+  const groups = res ? res.groups : Object.fromEntries(LOAD_GROUPS.map((g) => [g.id, { id: g.id, name: g.name, base: null, pending: true }]));
+  weekCache = { d, res, w, plan: { groups }, adv: res?.adv || {}, sofar: res?.sofar || { legs: 0, push: 0, pull: 0 }, easy: !!w.cardioEasy };
   return weekCache;
 }
 
-// One session as it runs this week
+// One session as it runs this week: cardio is easy in a lighter week
 function weekSession(s, wk = weekNow()) {
-  return wk.adj.get(s.id) || { ...s, slots: s.slots.map((sl, i) => ({ ...sl, i, planned: sl })) };
+  return { ...s, slots: s.slots.map((sl, i) => ({ ...sl, i, planned: sl, ...((sl.cardio || isCardio(exerciseById(sl.ex))) && wk.easy ? { effort: 'easy' } : {}) })) };
 }
 
 // 'Lighter week: load down about 5%'
 function weekShort(w) {
+  if (w.pending) return '';
   const pct = `${round(Math.abs(w.delta) * 100, 1)}%`;
   return w.mode === 'deload' ? `Lighter week: load down about ${pct}` : `Load up about ${pct} this week`;
 }
@@ -1658,6 +1708,8 @@ function weekShort(w) {
 // kg × reps × sets in your unit, to the nearest 10 so it reads easily
 const fLoad = (kg) => `${fmtInt(Math.round((U().lift === 'lb' ? kgToLb(kg) : kg) / 10) * 10)} ${liftUnit()}`;
 function loadLine(info) {
+  if (!info) return '';
+  if (info.pending) return `${info.name} load: worked out when you’re online.`;
   if (info.base === null) return `${info.name}: your first full week of training sets your starting load.`;
   return `${info.name} load: ${fLoad(info.planned)} this week, ${pctSigned(info.pct)} on ${info.rebased ? 'your last session of each exercise' : 'last week'} (${fLoad(info.base)}).`;
 }
@@ -2113,9 +2165,7 @@ function render() {
   const view = document.getElementById('view');
   if (S.profile) pruneLog(S, today());
   if (S.profile && ensureCurrentWeek(S, today())) save();
-  // the end of each week: work out what you lifted in the week that has just finished
   weekCache = null;
-  if (S.profile && closeWeeks(S, today())) save();
   if (r.name !== 'checkin') ui.checkin = null;
   if (!['setup', 'profile', 'parq', 'baseline'].includes(r.name)) ui.setup = null;
   view.innerHTML = VIEWS[r.name](r.param);
@@ -2130,6 +2180,7 @@ function render() {
   }
   drawCharts();
   warmPictures();
+  ensureEngine();
   if (r.name === 'pantry') watchPantryBar();
   else { pantryIO?.disconnect(); pantryIO = null; }
   renderSheet();
@@ -2891,7 +2942,7 @@ const FORMS = {
     if (st.mode === 'baseline' && b.single) {
       const t = today();
       const name = lifts[b.i].name;
-      S.baseline = ST.makeBaseline(b.tested, S.profile, st.draft.kg, t);
+      S.baseline = pendingBaseline(b.tested, S.profile, st.draft.kg, t);
       S.changes.push({ d: t, kind: 'edit', items: [{ area: 'training', text: `${name} updated`, why: 'New starting weights apply to exercises you haven’t logged yet.' }] });
       b.i = -1;
       b.single = false;
@@ -2909,7 +2960,7 @@ const FORMS = {
     }
     if (st.mode === 'baseline') {
       const t = today();
-      S.baseline = ST.makeBaseline(b.tested, S.profile, st.draft.kg, t);
+      S.baseline = pendingBaseline(b.tested, S.profile, st.draft.kg, t);
       S.changes.push({ d: t, kind: 'edit', items: [{ area: 'training', text: 'Starting strength tested again', why: 'New starting weights apply to exercises you haven’t logged yet.' }] });
       ui.setup = null;
       save();
@@ -3138,6 +3189,7 @@ function registerSW() {
 }
 
 function wire() {
+  window.addEventListener('online', () => { engineFailedAt = 0; ensureEngine(); });
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
