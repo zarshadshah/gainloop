@@ -118,6 +118,21 @@ export function exportText(state) {
   return JSON.stringify({ app: 'gainloop', version: APP_VERSION, exportedAt: new Date().toISOString(), state }, null, 1);
 }
 
+// Ids, dates and exercise names end up inside page markup, so a backup that someone edited by hand
+// (or that came from someone else) may only carry plain ones: letters, digits and - _ . :
+const SAFE_ID = /^[\w.:-]{0,80}$/;
+const ID_KEYS = new Set(['id', 'd', 'ex', 'sid', 'date', 'base', 'from', 'to']);
+const ID_LISTS = new Set(['myExercises', 'have']);
+function idsAreSafe(value, depth = 0) {
+  if (depth > 12 || value === null || typeof value !== 'object') return true;
+  if (Array.isArray(value)) return value.every((v) => idsAreSafe(v, depth + 1));
+  return Object.entries(value).every(([k, v]) => {
+    if (ID_KEYS.has(k) && v !== null && v !== undefined && (typeof v !== 'string' || !SAFE_ID.test(v))) return typeof v === 'number';
+    if (ID_LISTS.has(k) && Array.isArray(v) && !v.every((x) => typeof x === 'string' && SAFE_ID.test(x))) return false;
+    return idsAreSafe(v, depth + 1);
+  });
+}
+
 export function parseBackup(text) {
   let data;
   try {
@@ -128,6 +143,7 @@ export function parseBackup(text) {
   const s = data?.state;
   if (data?.app !== 'gainloop' || !s || typeof s !== 'object') throw new Error('That file isn’t a Gainloop backup.');
   if (!s.profile) throw new Error('That backup has no profile in it, so there is nothing to restore.');
+  if (!idsAreSafe(s)) throw new Error('That backup has values Gainloop can’t read safely, so it wasn’t restored.');
   return migrate(s);
 }
 

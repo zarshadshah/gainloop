@@ -282,8 +282,10 @@ export async function runTask(env, d) {
 export async function onRequestPost({ request, env }) {
   if (!env.AI) return json({ error: 'The AI isn’t set up on this site yet.' }, 503);
   // Requests from other websites are turned away (the app itself always comes from this one)
+  // Browsers always say where a POST comes from, so a request that doesn't is a script, not the app
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) return json({ error: 'Not allowed.' }, 403);
+  const site = request.headers.get('sec-fetch-site');
+  if (origin ? origin !== new URL(request.url).origin : site !== 'same-origin') return json({ error: 'Not allowed.' }, 403);
   const raw = await request.text();
   if (raw.length > MAX_BODY) return json({ error: 'That’s too long. Keep it shorter.' }, 413);
   let d;
@@ -303,5 +305,5 @@ export async function onRequestPost({ request, env }) {
 
 // A quick health check: is the AI connected?
 export async function onRequestGet({ env }) {
-  return json({ ok: true, ai: !!env.AI, model: MODELS.main });
+  return json({ ok: true, ai: !!env.AI });
 }
