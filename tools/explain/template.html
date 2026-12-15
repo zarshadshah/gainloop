@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Engine explainer</title>
+<meta name="claude:search" content="A calculator that explains a strength-training engine. Pick a person (sex, body weight, experience, goal, equipment and test lifts) and it shows every step of how starting weights and the weekly workout load are worked out, with a pass or fail check on each step. Also known as a workout algorithm checker or training maths explainer.">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--fg:#1d2330;--mut:#5d6575;--line:#dcd9d0;--acc:#14594a;--accbg:#e2f0ec;--ok:#14764f;--okbg:#e3f3ea;--bad:#a52b2b;--badbg:#fbe6e4;--warn:#7a5200;--warnbg:#fff1cf;--chip:#ece9df}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151b;--card:#1a1e27;--fg:#e8eaf0;--mut:#a0a7b6;--line:#2d3340;--acc:#6fd0b4;--accbg:#173a33;--ok:#6fd9a4;--okbg:#14301f;--bad:#ff9a92;--badbg:#3a1a1a;--warn:#f0c46a;--warnbg:#3a2d10;--chip:#262b36;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151b;--card:#1a1e27;--fg:#e8eaf0;--mut:#a0a7b6;--line:#2d3340;--acc:#6fd0b4;--accbg:#173a33;--ok:#6fd9a4;--okbg:#14301f;--bad:#ff9a92;--badbg:#3a1a1a;--warn:#f0c46a;--warnbg:#3a2d10;--chip:#262b36;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding-inline:16px;padding-block:20px;max-width:980px;margin-inline:auto}
+h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:1.2rem;margin:0 0 10px;text-wrap:balance}
+h3{font-size:1rem;margin:18px 0 8px}
+p{margin:8px 0;max-width:72ch}
+.lead{color:var(--mut);max-width:70ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-block:14px}
+.muted{color:var(--mut);font-size:.9em}
+code{background:var(--chip);padding:1px 6px;border-radius:5px;font-size:.9em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
+select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-width:0}
+input.small{width:80px}input.reps{width:100%;min-width:130px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{font:inherit;color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer}
+.chip:hover{border-color:var(--acc)}
+.tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}
+.test{display:flex;align-items:center;gap:6px}.test span:first-child{flex:1;min-width:0}.test input{width:76px}.x{color:var(--mut)}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+.t th{text-align:left;font-weight:600;color:var(--mut);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.t td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+.say{min-width:220px;color:var(--mut)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 7px;border-radius:999px;background:var(--chip)}
+.tag.up{background:var(--warnbg);color:var(--warn)}.tag.down{background:var(--accbg);color:var(--acc)}
+.sum.good{border-color:var(--ok);background:var(--okbg)}.sum.bad{border-color:var(--bad);background:var(--badbg)}
+.sum h2{margin-bottom:4px}.flags{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:8px 12px;margin-top:10px}
+.flags ul{margin:6px 0 0;padding-left:18px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--acc)}
+.chk{list-style:none;padding:0;margin:8px 0 0;font-size:.85rem;columns:2 320px}.chk li{padding:1px 0}.chk .ok{color:var(--ok)}.chk .no{color:var(--bad);font-weight:600}
+.grp{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+svg.band{width:100%;max-width:560px;height:auto;display:block;margin:6px 0}
+.okband{fill:var(--okbg);stroke:var(--ok);stroke-width:1}
+.m{stroke-width:2}.m.lim{stroke:var(--mut)}.m.tgt{stroke:var(--acc)}.m.pln{stroke:var(--fg)}
+.ml{font-size:11px;fill:var(--fg)}.ml.lim{fill:var(--mut)}.ml.tgt{fill:var(--acc)}
+</style></head><body>
+<h1>Engine explainer</h1>
+<p class="lead">Pick any person. This runs the real training engine for them, then re-works every step by hand in plain words and checks it matches. Private: it only exists in your account.</p>
+<div id="form"></div>
+<div id="log"></div>
+<div id="out"></div>
+<script>/*BUNDLE*/</script>
+</body></html>

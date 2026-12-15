@@ -22,7 +22,7 @@ export const weightForReps = (oneRM, reps) => oneRM * (1.0278 - 0.0278 * reps);
 // ---------- The seven lifts ----------
 // Each exercise belongs to a role (a movement) and has a share f: its 1RM as a fraction of the role's strength,
 // measured as the barbell or machine version at a gym. Dumbbell shares are for one dumbbell.
-const MODEL = {
+export const MODEL = {
   // chest and triceps follow the bench press
   bench: ['bench', 1], 'db-bench': ['bench', 0.37], 'incline-db': ['bench', 0.33], 'machine-press': ['bench', 0.85], 'cable-fly': ['bench', 0.2], 'db-fly': ['bench', 0.16],
   'incline-bench': ['bench', 0.85], 'decline-bench': ['bench', 1.0], 'cable-press-low': ['bench', 0.3], 'cable-press-high': ['bench', 0.3], 'cable-fly-low': ['bench', 0.2], 'pec-deck': ['bench', 0.5], 'cg-bench': ['bench', 0.85],
@@ -43,11 +43,11 @@ const MODEL = {
 
 // ---------- Estimates for lifts you haven't tested ----------
 // Typical 1RM as a multiple of body weight for someone new to lifting (a man), by role
-const STANDARD = { bench: 0.6, deadlift: 1.0, squat: 0.8, pulldown: 0.6, row: 0.6, press: 0.4, calf: 0.8 };
-const EXPERIENCE = { beginner: 1, intermediate: 1.35, advanced: 1.8 };
+export const STANDARD = { bench: 0.6, deadlift: 1.0, squat: 0.8, pulldown: 0.6, row: 0.6, press: 0.4, calf: 0.8 };
+export const EXPERIENCE = { beginner: 1, intermediate: 1.35, advanced: 1.8 };
 // Women are typically about 60% as strong in the upper body and 75% in the lower body, for the same body weight
-const UPPER = new Set(['bench', 'pulldown', 'row', 'press']);
-const ROLE_OF_MUSCLE = { chest: 'bench', triceps: 'bench', shoulders: 'press', back: 'row', biceps: 'row', forearms: 'row', quads: 'squat', glutes: 'squat', abs: 'squat', hamstrings: 'deadlift', calves: 'calf' };
+export const UPPER = new Set(['bench', 'pulldown', 'row', 'press']);
+export const ROLE_OF_MUSCLE = { chest: 'bench', triceps: 'bench', shoulders: 'press', back: 'row', biceps: 'row', forearms: 'row', quads: 'squat', glutes: 'squat', abs: 'squat', hamstrings: 'deadlift', calves: 'calf' };
 
 // The strength of each role in barbell terms, from your tested lifts and, for any you skipped, from your
 // body weight and experience scaled by how strong your tested lifts show you are.

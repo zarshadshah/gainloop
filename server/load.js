@@ -17,7 +17,7 @@ const bwShare = (ex) => (FULL_BW.has(ex.id) ? 1 : 0.65);
 export const bodyKg = (state, d) => currentWeight(state.weights || [], d) || state.profile?.weightKg || 70;
 
 // The weight that counts for one logged entry of an exercise (0 means it can't be counted)
-function countedKg(ex, kg, body) {
+export function countedKg(ex, kg, body) {
   if (ex.load === 'bw') return body * bwShare(ex);
   return kg > 0 ? kg : 0;
 }
